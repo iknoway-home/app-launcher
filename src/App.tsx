@@ -110,6 +110,8 @@ function App() {
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
+      // 日本語入力の確定・候補選択をアプリ起動や検索移動に使わない。
+      if (event.isComposing || event.keyCode === 229) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         searchInputRef.current?.focus();
@@ -131,8 +133,10 @@ function App() {
         setFocusedIndex((index) => Math.max(index - 1, 0));
       } else if (event.key === "Enter" && visibleApps[focusedIndex]) {
         event.preventDefault();
+        if (event.repeat) return;
         void runApp(visibleApps[focusedIndex]);
       } else if (/^[1-9]$/.test(event.key) && !isSearchInput) {
+        if (event.repeat) return;
         const app = visibleApps[Number(event.key) - 1];
         if (app) {
           event.preventDefault();
