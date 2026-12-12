@@ -24,7 +24,7 @@ Orbitはすでにキーボード検索・起動を持っているため、別の
   - `src/lib/tauri.ts`: `launchPath` から URL 展開を利用（Rust バックエンド変更なし）。
   - `src/App.tsx`: `AddModal` にワンクリック入力チップと `AI` グループを追加し、`{query}` を含むアイテム単体起動時に `PromptModal`（Enter で起動・Shift+Enter で改行・IME 変換中ガード・空送信可）を開くようにした。一括キュー実行はモーダルを挟まず既定の `args` を適用する。
 - **確認・制約**:
-  - `launchUrl.ts` の単体検証（Node での 12 チェック）と `npm run build` / `ai-docs-check.sh --check` で通過を確認。Windows 環境での `npm run check:desktop` は本変更とは無関係な既存の `src-tauri/icons/icon.ico` 不在により `tauri-build` 段階で失敗するため、Rust 側は未変更のまま Linux CI（`.github/workflows/ci.yml`）に確認を委ねている（外部 Web サービス側のクエリ仕様変更時はユーザー側で登録 URL を書き換えて対処する構造とした）。
+  - `launchUrl.ts` の単体検証（Node での 12 チェック）、`npm run build`、`ai-docs-check.sh --check`、および `src-tauri/icons/icon.ico` 補完後の Windows 環境での `npm run check:desktop` (`cargo check`) 通過を確認（外部 Web サービス側のクエリ仕様変更時はユーザー側で登録 URL を書き換えて対処する構造とした）。
 
 ## 残 5 件の精査結果（2026-12-13）
 

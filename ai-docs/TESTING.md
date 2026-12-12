@@ -61,4 +61,3 @@ lint、単体テスト専用、型チェック専用の npm script は `package.
 - URL および file URL の起動差異。
 - 壊れた設定 JSON、保存失敗、起動失敗の UI 表示。
 - ライトテーマ、タスクトレイ、グローバルホットキーは未実装のため対象外。
-- Windows ローカルの `npm run check:desktop` は現在 `src-tauri/icons/icon.ico` 不在により `tauri-build` で失敗する（CI は `ubuntu-latest` のため通過）。
