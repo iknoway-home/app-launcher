@@ -7,6 +7,7 @@ import {
   Code2, Globe2, MessageCircle, Music2, Palette, StickyNote, TerminalSquare,
 } from "lucide-react";
 import { getPresetApps, useLauncherStore } from "./store";
+import { AI_URL_TEMPLATES, hasQueryPlaceholder } from "./lib/launchUrl";
 import { closeLauncher, launchPath, loadConfig, saveConfig, setStartup } from "./lib/tauri";
 import { defaultConfig, type AppItem, type IconName, type Preset } from "./types";
 
@@ -62,6 +63,7 @@ function AppIcon({ app, small = false }: { app: AppItem; small?: boolean }) {
 function App() {
   const { config, hydrated, selectedIds, activeGroup, searchQuery, setConfig, markHydrated, setSearchQuery, setActiveGroup, toggleSelected, selectOnly, clearSelection, addApp, updateApp, removeApp, reorderApps, reorderSelection, savePreset, removePreset, updateSettings } = useLauncherStore();
   const [modal, setModal] = useState<"add" | "preset" | "settings" | null>(null);
+  const [promptApp, setPromptApp] = useState<AppItem | null>(null);
   const [toast, setToast] = useState("");
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [draggedQueueIndex, setDraggedQueueIndex] = useState<number | null>(null);
@@ -117,8 +119,11 @@ function App() {
         searchInputRef.current?.focus();
         return;
       }
-      if (modal) {
-        if (event.key === "Escape") setModal(null);
+      if (modal || promptApp) {
+        if (event.key === "Escape") {
+          setModal(null);
+          setPromptApp(null);
+        }
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -151,20 +156,28 @@ function App() {
     };
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [clearSelection, focusedIndex, modal, searchQuery, selectedIds.length, setSearchQuery, visibleApps]);
+  }, [clearSelection, focusedIndex, modal, promptApp, searchQuery, selectedIds.length, setSearchQuery, visibleApps]);
 
   const selectedApps = selectedIds.map((id) => config.apps.find((app) => app.id === id)).filter((app): app is AppItem => Boolean(app));
   const appCount = hydrated ? config.apps.length : 0;
   const favoriteCount = hydrated ? config.apps.filter((app) => app.favorite).length : 0;
 
-  const runApp = async (app: AppItem) => {
+  const launchItem = async (app: AppItem, promptText?: string) => {
     try {
-      await launchPath(app.path, app.args, app.runAsAdmin);
+      await launchPath(app.path, app.args, app.runAsAdmin, promptText);
       updateApp(app.id, { lastLaunched: new Date().toISOString() });
       notify(`${app.name} を起動しました`);
     } catch {
       notify(`${app.name} を起動できませんでした。パスを確認してください`);
     }
+  };
+
+  const runApp = async (app: AppItem) => {
+    if (hasQueryPlaceholder(app.path)) {
+      setPromptApp(app);
+      return;
+    }
+    await launchItem(app);
   };
 
   const runQueue = async (apps: AppItem[], delays?: number[]) => {
@@ -268,6 +281,7 @@ function App() {
       </div>
 
       <AnimatePresence>{modal === "add" && <AddModal onClose={() => setModal(null)} onSubmit={(app) => { addApp(app); setModal(null); notify(`${app.name} をライブラリに追加しました`); }} />}</AnimatePresence>
+      <AnimatePresence>{promptApp && <PromptModal app={promptApp} onClose={() => setPromptApp(null)} onSubmit={(text) => { const target = promptApp; setPromptApp(null); void launchItem(target, text); }} />}</AnimatePresence>
       <AnimatePresence>{modal === "preset" && <PresetModal count={selectedApps.length} onClose={() => setModal(null)} onSubmit={(name, delay) => { savePreset(name, delay); setModal(null); notify(`「${name}」を保存しました`); }} />}</AnimatePresence>
       <AnimatePresence>{modal === "settings" && <SettingsModal settings={config.settings} onClose={() => setModal(null)} onStartupToggle={handleStartupToggle} presets={config.presets} onRunPreset={runPreset} onDeletePreset={removePreset} />}</AnimatePresence>
       <AnimatePresence>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}><Check size={16} /> {toast}</motion.div>}</AnimatePresence>
@@ -283,7 +297,7 @@ function AppCard({ app, selected, keyboardFocused, index, onFocus, onClick, onFa
   return <motion.article className={`app-card ${selected ? "selected" : ""} ${keyboardFocused ? "keyboard-focused" : ""}`} role="button" tabIndex={0} aria-label={`${app.name}を起動`} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.035, 0.25) }} draggable onFocus={onFocus} onDragStart={onDragStart} onDrop={onDrop} onDragOver={(event) => event.preventDefault()} onClick={(event) => onClick(event, app)}>
     <div className="card-topline"><span className="card-order"><span className="drag-handle" title="ドラッグして並べ替え"><GripVertical size={15} /></span>{index < 9 && <kbd>{index + 1}</kbd>}</span><button className={`favorite-button ${app.favorite ? "is-favorite" : ""}`} onClick={(event) => { event.stopPropagation(); onFavorite(); }} aria-label="お気に入り"><Star size={16} fill={app.favorite ? "currentColor" : "none"} /></button></div>
     <AppIcon app={app} />
-    <div className="app-card-name">{app.name}</div><div className="app-card-meta"><span>{app.group}</span><span className="launch-mark"><Play size={10} fill="currentColor" /></span></div>
+    <div className="app-card-name">{app.name}</div><div className="app-card-meta"><span>{app.group}</span><span className="app-card-meta-right">{hasQueryPlaceholder(app.path) && <span className="query-badge" title="起動時にプロンプトを入力">?q</span>}<span className="launch-mark"><Play size={10} fill="currentColor" /></span></span></div>
     <button className="card-menu" onClick={(event) => { event.stopPropagation(); onDelete(); }} aria-label="アプリを削除"><Trash2 size={14} /></button>
   </motion.article>;
 }
@@ -303,7 +317,39 @@ function ModalFrame({ title, eyebrow, children, onClose, wide = false }: { title
 function AddModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (app: Omit<AppItem, "id" | "favorite" | "iconPath" | "runAsAdmin"> & Partial<Pick<AppItem, "favorite" | "iconPath" | "runAsAdmin">>) => void }) {
   const [name, setName] = useState(""); const [path, setPath] = useState(""); const [args, setArgs] = useState(""); const [group, setGroup] = useState("仕事"); const [icon, setIcon] = useState<IconName>("code");
   const submit = (event: FormEvent) => { event.preventDefault(); if (!name.trim() || !path.trim()) return; onSubmit({ name: name.trim(), path: path.trim(), args: args.trim(), group, icon }); };
-  return <ModalFrame title="アプリを追加" eyebrow="ライブラリに登録" onClose={onClose}><form onSubmit={submit} className="modal-form"><label>アプリ名<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="例：Visual Studio Code" /></label><label>実行ファイル / URL<input value={path} onChange={(event) => setPath(event.target.value)} placeholder="C:\\Program Files\\...\\app.exe" /><small>exe、lnk、フォルダ、またはURLを指定できます</small></label><label>起動引数 <span className="optional">任意</span><input value={args} onChange={(event) => setArgs(event.target.value)} placeholder="--profile work" /></label><div className="form-row"><label>グループ<select value={group} onChange={(event) => setGroup(event.target.value)}><option>仕事</option><option>開発</option><option>デザイン</option><option>エンタメ</option><option>ユーティリティ</option></select></label><label>アイコン<select value={icon} onChange={(event) => setIcon(event.target.value as IconName)}><option value="code">コード</option><option value="browser">ブラウザ</option><option value="terminal">ターミナル</option><option value="music">音楽</option><option value="chat">チャット</option><option value="design">デザイン</option><option value="notes">ノート</option><option value="folder">フォルダ</option></select></label></div><div className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button className="primary-button" disabled={!name.trim() || !path.trim()}><Plus size={16} /> 追加する</button></div></form></ModalFrame>;
+  return <ModalFrame title="アプリを追加" eyebrow="ライブラリに登録" onClose={onClose}><form onSubmit={submit} className="modal-form"><label>アプリ名<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="例：Visual Studio Code" /></label><label>実行ファイル / URL<input value={path} onChange={(event) => setPath(event.target.value)} placeholder="C:\\Program Files\\...\\app.exe" /><small>exe、lnk、フォルダ、またはURLを指定できます（{`{query}`} を入れると起動時にプロンプト入力）</small><div className="template-chips" aria-label="AIチャットURLテンプレート">{AI_URL_TEMPLATES.map((tpl) => <button type="button" key={tpl.label} className="template-chip" onClick={() => { setName(tpl.name); setPath(tpl.path); setGroup(tpl.group); setIcon(tpl.icon); }}>{tpl.label}</button>)}</div></label><label>起動引数 <span className="optional">任意</span><input value={args} onChange={(event) => setArgs(event.target.value)} placeholder="--profile work" /></label><div className="form-row"><label>グループ<select value={group} onChange={(event) => setGroup(event.target.value)}><option>仕事</option><option>開発</option><option>AI</option><option>デザイン</option><option>エンタメ</option><option>ユーティリティ</option></select></label><label>アイコン<select value={icon} onChange={(event) => setIcon(event.target.value as IconName)}><option value="code">コード</option><option value="browser">ブラウザ</option><option value="terminal">ターミナル</option><option value="music">音楽</option><option value="chat">チャット</option><option value="design">デザイン</option><option value="notes">ノート</option><option value="folder">フォルダ</option></select></label></div><div className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button className="primary-button" disabled={!name.trim() || !path.trim()}><Plus size={16} /> 追加する</button></div></form></ModalFrame>;
+}
+
+function PromptModal({ app, onClose, onSubmit }: { app: AppItem; onClose: () => void; onSubmit: (text: string) => void }) {
+  const [text, setText] = useState(app.args);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit(text);
+  };
+  return <ModalFrame title={app.name} eyebrow="プロンプト付きで起動" onClose={onClose}>
+    <form onSubmit={submit} className="modal-form">
+      <label>
+        プロンプト <span className="optional">空のままでも起動できます</span>
+        <textarea
+          autoFocus
+          rows={3}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (!event.nativeEvent.isComposing && event.keyCode !== 229 && event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              onSubmit(text);
+            }
+          }}
+          placeholder="送信したい内容を入力（Enter で起動 / Shift+Enter で改行）"
+        />
+      </label>
+      <div className="modal-footer">
+        <button type="button" className="secondary-button" onClick={onClose}>キャンセル</button>
+        <button type="submit" className="primary-button"><ExternalLink size={15} /> 開く</button>
+      </div>
+    </form>
+  </ModalFrame>;
 }
 
 function PresetModal({ count, onClose, onSubmit }: { count: number; onClose: () => void; onSubmit: (name: string, delay: number) => void }) {

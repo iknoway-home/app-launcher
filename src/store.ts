@@ -62,7 +62,7 @@ export const useLauncherStore = create<LauncherState>((set) => ({
   updateSettings: (patch) => set((state) => ({ config: { ...state.config, settings: { ...state.config.settings, ...patch } } })),
 }));
 
-export const getPresetApps = (preset: Preset, apps: AppItem[]) => preset.items
+export const getPresetApps = (preset: Preset, apps: AppItem[]) => [...preset.items]
   .sort((a, b) => a.order - b.order)
   .map((item) => apps.find((app) => app.id === item.appId))
   .filter((app): app is AppItem => Boolean(app));

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Config } from "../types";
+import { buildLaunchUrl, isBrowserUrl } from "./launchUrl";
 
 const LOCAL_CONFIG_KEY = "orbit-launcher-config";
 
@@ -22,12 +23,13 @@ export async function saveConfig(config: Config): Promise<void> {
   }
 }
 
-export async function launchPath(path: string, args: string, runAsAdmin: boolean): Promise<void> {
-  if (/^(https?:\/\/|file:\/\/)/.test(path)) {
-    window.open(path, "_blank", "noopener,noreferrer");
+export async function launchPath(path: string, args: string, runAsAdmin: boolean, promptText?: string): Promise<void> {
+  const trimmed = path.trim();
+  if (isBrowserUrl(trimmed)) {
+    window.open(buildLaunchUrl(trimmed, promptText, args), "_blank", "noopener,noreferrer");
     return;
   }
-  await invoke("launch_app", { path, args, runAsAdmin });
+  await invoke("launch_app", { path: trimmed, args, runAsAdmin });
 }
 
 export async function setStartup(enabled: boolean): Promise<void> {

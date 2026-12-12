@@ -32,7 +32,8 @@
 | 検索判定 | `src/App.tsx` の matchesSearch | NFKC、小文字、カタカナからひらがな、区切り除去、部分列、単語頭文字を組み合わせる |
 | キーボード操作 | `src/App.tsx` の handleShortcut | 検索欄だけでなく画面全体で矢印、Enter、数字、Esc を処理する |
 | 起動キュー | `src/App.tsx` の runQueue | 待機と逐次起動は Rust ではなく UI が担当する |
-| プリセットの並び | `src/store.ts` の getPresetApps | order で配列を直接 sort してからアプリを解決する |
+| URL テンプレート起動 | `src/lib/launchUrl.ts` と `src/App.tsx` の `PromptModal` | `{query}` を含む URL は起動時にプロンプト入力モーダルを開き、`encodeURIComponent` で展開してブラウザを開く |
+| プリセットの並び | `src/store.ts` の getPresetApps | 配列のコピーを order で sort してからアプリを解決する |
 | 設定の自動保存 | `src/App.tsx` の hydration 後の effect | Zustand の変更が設定全体の保存につながる |
 | ブラウザプレビュー代替 | `src/lib/tauri.ts` | invoke 失敗時に localStorage を使う。デモデータ自体は `src/types.ts` にある |
 | 設定 JSON の場所 | `src-tauri/src/main.rs` の config_file | dirs が返す設定ディレクトリの app-launcher/config.json |
